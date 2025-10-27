@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StreamX by RVO INC</title>
+    <!-- We're using a single file, so all CSS is inline here -->
+    <style>
+        /* CSS Variables for easy theme switching and accents */
+        :root {
+            --color-bg-primary: #111111; /* Charcoal Black */
+            --color-bg-secondary: #1a1a1a;
+            --color-text-primary: #f0f0f0;
+            --color-accent-red: #ff0033; /* RVO Red */
+            --color-control-bg: rgba(26, 26, 26, 0.9);
+            --shadow-red-glow: 0 0 12px var(--color-accent-red);
+            --transition-duration: 0.3s;
+            --player-max-width: 1200px;
+        }
+
+        /* Base styles */
+        body {
+            background-color: var(--color-bg-primary);
+            color: var(--color-text-primary);
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            transition: background-color var(--transition-duration);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* --- Lights Off Toggle Styling --- */
+        body.lights-off {
+            background-color: #000000;
+        }
+        .lights-off #player-container {
+            border-color: #333 !important;
+            box-shadow: none !important;
+        }
+        .lights-off .controls button:hover {
+            box-shadow: 0 0 8px rgba(255, 255, 255, 0.2) !important;
+        }
+        .lights-off .branding-frame {
+            color: #555555;
+            text-shadow: none;
+        }
+        .lights-off .branding-frame h1 {
+            border-bottom-color: #222;
+        }
+
+        /* --- Global Layout --- */
+        #content-wrapper {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            padding: 40px 20px; /* Generous top/bottom spacing */
+            box-sizing: border-box;
+        }
+
+        /* --- Branding Frame (Header and Footer) --- */
+        .branding-frame {
+            width: 100%;
+            padding: 20px 0;
+            text-align: center;
+            text-shadow: 0 0 5px rgba(255, 0, 51, 0.3);
+            transition: color var(--transition-duration), text-shadow var(--transition-duration);
+        }
+        .branding-frame h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            margin: 0;
+            padding-bottom: 10px;
+            border-bottom: 2px solid var(--color-accent-red);
+            display: inline-block;
+        }
+
+        /* Footer positioning well below player */
+        footer {
+            margin-top: 80px; /* Separates it from the content wrapper */
+            margin-bottom: 20px;
+        }
+
+        /* --- Player Container --- */
+        #player-container {
+            position: relative;
+            width: 100%;
+            max-width: var(--player-max-width);
+            background: var(--color-bg-secondary);
+            border: 2px solid var(--color-accent-red);
+            box-shadow: var(--shadow-red-glow);
+            border-radius: 12px;
+            overflow: hidden;
+            aspect-ratio: 16 / 9; /* Cinematic Aspect Ratio */
+            transition: border var(--transition-duration), box-shadow var(--transition-duration);
+        }
+
+        /* Video Element */
+        #streamx-video {
+            width: 100%;
+            height: 100%;
+            display: block;
+            object-fit: contain;
+            background-color: #000;
+            cursor: pointer;
+        }
+
+        /* --- Controls Bar --- */
+        .controls {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 60px;
+            padding: 10px 20px;
+            background: var(--color-control-bg);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transform: translateY(100%);
+            opacity: 0;
+            transition: transform var(--transition-duration) ease-out, opacity var(--transition-duration) ease-out;
+            pointer-events: none; /* Crucial: Allows clicks on the video when controls are hidden */
+            z-index: 10;
+        }
+
+        /* Controls visible on hover or focus */
+        #player-container:hover .controls,
+        #player-container:focus-within .controls,
+        .controls.visible {
+            transform: translateY(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        /* Controls Button Styling */
+        .controls button {
+            background: transparent;
+            border: none;
+            color: var(--color-text-primary);
+            font-size: 1.2rem;
+            cursor: pointer;
+            padding: 8px 12px;
+            margin: 0 4px;
+            border-radius: 6px;
+            transition: background-color 0.2s, color 0.2s, box-shadow 0.2s, transform 0.1s;
+        }
+
+        .controls button:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+            color: var(--color-accent-red);
+            box-shadow: 0 0 8px rgba(255, 0, 51, 0.5);
+        }
+        .controls button:active {
+            transform: scale(0.98);
+        }
+
+        /* Special Red Button for Intermission/Lights */
+        .controls button.action-button {
+            background-color: var(--color-accent-red);
+            color: var(--color-bg-primary);
+            font-weight: 600;
+        }
+        .controls button.action-button:hover {
+            background-color: var(--color-accent-red);
+            box-shadow: var(--shadow-red-glow);
+            color: #fff;
+        }
+
+        /* Playback time display */
+        .time-display {
+            font-size: 0.9rem;
+            letter-spacing: 0.5px;
+            margin: 0 10px;
+        }
+
+        /* --- Overlays (File Picker, Intro, Intermission) --- */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+            text-align: center;
+            opacity: 1;
+            transition: opacity 0.5s;
+        }
+        .overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        /* Intro Screen Text */
+        #intro-text {
+            font-size: 2rem;
+            font-weight: 300;
+            color: var(--color-accent-red);
+            letter-spacing: 4px;
+            text-shadow: var(--shadow-red-glow);
+            animation: pulse 2s infinite alternate;
+        }
+
+        /* Movie Title Fade Display */
+        #title-display {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 60;
+            font-size: 4rem;
+            font-weight: 700;
+            color: var(--color-text-primary);
+            text-shadow: 0 0 20px #000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 1s;
+        }
+
+        /* File Picker Button */
+        #file-picker-overlay label {
+            background-color: var(--color-accent-red);
+            color: var(--color-bg-primary);
+            padding: 15px 30px;
+            border-radius: 8px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            box-shadow: var(--shadow-red-glow);
+            transition: box-shadow 0.3s, transform 0.2s;
+            display: inline-block;
+        }
+        #file-picker-overlay label:hover {
+            box-shadow: 0 0 20px var(--color-accent-red);
+            transform: translateY(-2px);
+        }
+        #file-input {
+            display: none;
+        }
+
+        /* Intermission Styling */
+        #intermission-overlay h2 {
+            font-size: 3rem;
+            margin-bottom: 30px;
+            color: var(--color-accent-red);
+            text-shadow: var(--shadow-red-glow);
+        }
+
+        #intermission-overlay button {
+            background-color: var(--color-text-primary);
+            color: var(--color-bg-primary);
+            padding: 15px 40px;
+            border-radius: 8px;
+            font-size: 1.5rem;
+            font-weight: 700;
+            cursor: pointer;
+            border: none;
+            transition: background-color 0.3s, transform 0.1s;
+        }
+        #intermission-overlay button:hover {
+            background-color: var(--color-accent-red);
+            color: #fff;
+            box-shadow: var(--shadow-red-glow);
+        }
+
+
+        /* Keyframe Animations */
+        @keyframes pulse {
+            0% { opacity: 0.7; }
+            100% { opacity: 1; }
+        }
+
+        /* Fallback for unsupported video */
+        .video-unsupported {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 20px;
+            border: 2px solid red;
+            background: #222;
+            text-align: center;
+        }
+
+        /* Hide Scrollbar in Fullscreen */
+        :fullscreen {
+            overflow: hidden;
+            background-color: #000;
+        }
+    </style>
+</head>
+<body>
+    <header class="branding-frame">
+        <h1>StreamX by RVO INC</h1>
+    </header>
+
+    <div id="content-wrapper">
+        <div id="player-container">
+            <!-- Video Element -->
+            <video id="streamx-video" preload="auto" poster="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9' fill='%23000'%3E%3C/svg%3E">
+                <p class="video-unsupported">
+                    Your browser does not support HTML5 video, or the selected file type (.mp4) is unsupported.
+                </p>
+            </video>
+
+            <!-- Movie Title Display -->
+            <div id="title-display">
+                <span id="movieTitle"></span>
+            </div>
+
+            <!-- Intermission Overlay -->
+            <div id="intermission-overlay" class="overlay hidden">
+                <h2>🎬 Intermission Break — Grab a snack or stretch</h2>
+                <button id="resume-intermission-btn">Resume Stream</button>
+            </div>
+
+            <!-- Intro Overlay (Hidden after initial load) -->
+            <div id="intro-overlay" class="overlay hidden">
+                <p id="intro-text">StreamX by RVO INC — Initializing Stream...</p>
+            </div>
+
+
+            <!-- File Picker Overlay (Initial State) -->
+            <div id="file-picker-overlay" class="overlay">
+                <p style="font-size: 2rem; margin-bottom: 30px;">Welcome to StreamX</p>
+                <input type="file" id="file-input" accept="video/mp4">
+                <label for="file-input" title="Select a cinematic MP4 file">Select MP4 Stream File</label>
+            </div>
+
+            <!-- Controls Bar -->
+            <div class="controls">
+                <div class="left-controls">
+                    <button id="playPauseBtn" title="Play / Pause (Space)">▶</button>
+                    <button id="restartBtn" title="Restart (R)">⏮</button>
+                    <span id="timeDisplay" class="time-display">0:00 / 0:00</span>
+                </div>
+                <div class="right-controls">
+                    <button id="intermissionBtn" class="action-button" title="Intermission (I)">Intermission</button>
+                    <button id="lightsOffBtn" class="action-button" title="Lights Off / On (L)">Lights Off</button>
+                    <button id="fullscreenBtn" title="Fullscreen (F)">⛶</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="branding-frame">
+        <p style="font-size: 0.8rem; opacity: 0.6; margin: 0;">&copy; 2025 RVO INC. All rights reserved. StreamX Engine v0.0.9.</p>
+    </footer>
+
+    <!-- JavaScript Section -->
+    <script>
+        const video = document.getElementById('streamx-video');
+        const fileInput = document.getElementById('file-input');
+        const filePickerOverlay = document.getElementById('file-picker-overlay');
+        const introOverlay = document.getElementById('intro-overlay');
+        const intermissionOverlay = document.getElementById('intermission-overlay');
+        const titleDisplay = document.getElementById('title-display');
+        const movieTitleEl = document.getElementById('movieTitle');
+        const playerContainer = document.getElementById('player-container');
+        const controls = document.querySelector('.controls');
+
+        const playPauseBtn = document.getElementById('playPauseBtn');
+        const lightsOffBtn = document.getElementById('lightsOffBtn');
+        const timeDisplay = document.getElementById('timeDisplay');
+        
+        // Define fullscreen button globally for easy access in handlers
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+
+
+        let controlsHideTimer = null;
+        let currentFileName = '';
+        const LOCAL_STORAGE_KEY = 'streamx_playback_time_';
+        const AUTO_HIDE_DELAY = 3000; // 3 seconds
+
+        // --- Core Utility Functions ---
+
+        /**
+         * Safely saves the current playback time to localStorage, keyed by filename.
+         */
+        function savePlaybackPosition() {
+            if (currentFileName && video.currentTime > 5) { // Only save if more than 5 seconds played
+                try {
+                    localStorage.setItem(LOCAL_STORAGE_KEY + currentFileName, video.currentTime.toString());
+                    console.log(`Saved position for ${currentFileName}: ${video.currentTime.toFixed(1)}s`);
+                } catch (e) {
+                    console.error("LocalStorage save failed:", e);
+                }
+            }
+        }
+
+        /**
+         * Restores the last playback time from localStorage.
+         */
+        function restorePlaybackPosition() {
+            if (currentFileName) {
+                try {
+                    const savedTime = localStorage.getItem(LOCAL_STORAGE_KEY + currentFileName);
+                    if (savedTime) {
+                        const time = parseFloat(savedTime);
+                        video.currentTime = time;
+                        console.log(`Restored position for ${currentFileName}: ${time.toFixed(1)}s`);
+                        // Optionally show a quick message
+                        const msg = document.createElement('div');
+                        msg.textContent = `Resuming from ${formatTime(time)}`;
+                        msg.style = 'position: absolute; bottom: 80px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.7); padding: 5px 10px; border-radius: 4px; z-index: 20; transition: opacity 1s;';
+                        playerContainer.appendChild(msg);
+                        setTimeout(() => msg.style.opacity = 0, 2000);
+                        setTimeout(() => msg.remove(), 3000);
+                    }
+                } catch (e) {
+                    console.error("LocalStorage restore failed:", e);
+                }
+            }
+        }
+
+        /**
+         * Formats seconds into MM:SS string.
+         * @param {number} seconds
+         * @returns {string} Formatted time string.
+         */
+        function formatTime(seconds) {
+            const minutes = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60).toString().padStart(2, '0');
+            return `${minutes}:${secs}`;
+        }
+
+        // --- Player Flow / State Management ---
+
+        /**
+         * Starts the 5-second initialization intro sequence.
+         */
+        function startIntro() {
+            introOverlay.classList.remove('hidden');
+            setTimeout(() => {
+                introOverlay.classList.add('hidden');
+                playTitleFade();
+            }, 5000); // 5 seconds intro
+        }
+
+        /**
+         * Fades the movie title in, holds it for 2s, and fades it out.
+         */
+        function playTitleFade() {
+            titleDisplay.style.opacity = 1;
+            setTimeout(() => {
+                titleDisplay.style.transition = 'opacity 1s';
+                titleDisplay.style.opacity = 0;
+                setTimeout(startMovie, 1000);
+            }, 2000); // Hold for 2 seconds
+        }
+
+        /**
+         * Starts the video, restores position, and sets up periodic saving.
+         */
+        function startMovie() {
+            restorePlaybackPosition();
+            video.play().catch(error => {
+                console.error("Autoplay failed:", error);
+                // User may need to interact first, so just pause and wait
+                updatePlayPauseButton(false);
+            });
+            setInterval(savePlaybackPosition, 30000); // Save position every 30 seconds
+            video.focus(); // Focus video so keyboard shortcuts work immediately
+        }
+
+        // --- Controls and Interaction ---
+
+        /**
+         * Toggles the video play/pause state.
+         */
+        function togglePlayPause() {
+            if (intermissionOverlay.classList.contains('hidden')) {
+                if (video.paused || video.ended) {
+                    video.play();
+                } else {
+                    video.pause();
+                }
+            }
+        }
+
+        /**
+         * Updates the Play/Pause button symbol.
+         * @param {boolean} isPlaying
+         */
+        function updatePlayPauseButton(isPlaying) {
+            playPauseBtn.textContent = isPlaying ? '❚❚' : '▶';
+            playPauseBtn.title = isPlaying ? 'Pause (Space)' : 'Play (Space)';
+        }
+
+        /**
+         * Toggles the Intermission overlay.
+         */
+        function toggleIntermission(forceClose = false) {
+            const isIntermission = !intermissionOverlay.classList.contains('hidden');
+
+            if (isIntermission || forceClose) {
+                // Resume
+                intermissionOverlay.classList.add('hidden');
+                video.play();
+                playerContainer.focus();
+            } else {
+                // Intermission
+                video.pause();
+                intermissionOverlay.classList.remove('hidden');
+                document.getElementById('resume-intermission-btn').focus();
+            }
+        }
+
+        /**
+         * Toggles the Lights Off mode.
+         */
+        function toggleLights() {
+            const isOff = document.body.classList.toggle('lights-off');
+            lightsOffBtn.textContent = isOff ? 'Lights On' : 'Lights Off';
+            lightsOffBtn.title = isOff ? 'Lights On (L)' : 'Lights Off (L)';
+        }
+
+        /**
+         * Toggles fullscreen mode for the player container.
+         */
+        function toggleFullscreen() {
+            if (!document.fullscreenEnabled) {
+                console.warn("Fullscreen is explicitly disabled by the browser or the hosting environment's permissions policy. Disabling button.");
+                fullscreenBtn.disabled = true;
+                fullscreenBtn.style.opacity = 0.5;
+                fullscreenBtn.title = "Fullscreen Unavailable (Policy Blocked)";
+                return;
+            }
+            
+            if (!document.fullscreenElement) {
+                playerContainer.requestFullscreen().catch(err => {
+                    // Catch SecurityError or policy violations that prevent fullscreen
+                    if (err.name === "SecurityError" || err.message.includes("policy") || err.message.includes("not allowed")) {
+                        console.error("FULLSCREEN BLOCKED: The hosting environment (like the iframe/Canvas) has explicitly prevented fullscreen access via a Permissions Policy violation. The player remains functional in windowed mode.");
+                        fullscreenBtn.disabled = true;
+                        fullscreenBtn.style.opacity = 0.5;
+                        fullscreenBtn.title = "Fullscreen Unavailable (Policy Blocked)";
+                    } else {
+                        console.error(`Error attempting to enable full-screen mode: ${err.message}`);
+                    }
+                });
+            } else if (document.exitFullscreen) {
+                document.exitFullscreen();
+            }
+        }
+
+        /**
+         * Manages the auto-hiding of controls in fullscreen mode.
+         */
+        function setupFullscreenControlHide() {
+            clearTimeout(controlsHideTimer);
+
+            if (document.fullscreenElement) {
+                // Auto-hide controls after delay
+                controlsHideTimer = setTimeout(() => {
+                    controls.classList.remove('visible');
+                }, AUTO_HIDE_DELAY);
+            } else {
+                // Show controls when exiting fullscreen
+                controls.classList.add('visible');
+            }
+        }
+
+        // --- Event Handlers ---
+
+        fileInput.onchange = function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                // 1. Set Title
+                currentFileName = file.name.replace(/\.[^/.]+$/, "");
+                movieTitleEl.textContent = currentFileName;
+
+                // 2. Create local URL and set video source
+                video.src = URL.createObjectURL(file);
+
+                // 3. Hide picker, start flow
+                filePickerOverlay.classList.add('hidden');
+                startIntro();
+            }
+        };
+
+        // Button Click Listeners
+        playPauseBtn.addEventListener('click', togglePlayPause);
+        document.getElementById('restartBtn').addEventListener('click', () => {
+            video.currentTime = 0;
+            video.play();
+        });
+        document.getElementById('intermissionBtn').addEventListener('click', () => toggleIntermission(false));
+        document.getElementById('resume-intermission-btn').addEventListener('click', () => toggleIntermission(true));
+        lightsOffBtn.addEventListener('click', toggleLights);
+        fullscreenBtn.addEventListener('click', toggleFullscreen); // Using the predefined variable
+        video.addEventListener('click', togglePlayPause); // Click video to play/pause
+
+        // Video State Listeners
+        video.addEventListener('play', () => updatePlayPauseButton(true));
+        video.addEventListener('pause', () => updatePlayPauseButton(false));
+        video.addEventListener('loadedmetadata', () => {
+             // Set total duration once metadata is loaded
+            timeDisplay.textContent = `0:00 / ${formatTime(video.duration)}`;
+        });
+        video.addEventListener('timeupdate', () => {
+            // Update current time
+            timeDisplay.textContent = `${formatTime(video.currentTime)} / ${formatTime(video.duration)}`;
+        });
+        video.addEventListener('error', (e) => {
+            console.error("Video error:", e);
+            // Display message if video fails to load/play
+            playerContainer.innerHTML += '<div class="video-unsupported" style="z-index: 100;">An error occurred while loading the video. Check console for details.</div>';
+        });
+
+        // Fullscreen Controls Auto-Hide Logic
+        playerContainer.addEventListener('mousemove', () => {
+            if (document.fullscreenElement === playerContainer) {
+                controls.classList.add('visible');
+                setupFullscreenControlHide(); // Reset the timer
+            }
+        });
+
+        playerContainer.addEventListener('mouseleave', () => {
+            if (!document.fullscreenElement) {
+                // Hide controls quickly when mouse leaves in windowed mode
+                controls.classList.remove('visible');
+            }
+        });
+
+        // Fullscreen change listener
+        document.addEventListener('fullscreenchange', () => {
+            if (document.fullscreenElement === playerContainer) {
+                // Entered fullscreen
+                playerContainer.classList.add('is-fullscreen');
+                controls.classList.add('visible'); // Show controls immediately
+                setupFullscreenControlHide(); // Start auto-hide timer
+            } else {
+                // Exited fullscreen
+                playerContainer.classList.remove('is-fullscreen');
+                controls.classList.remove('visible'); // Let hover handle controls in windowed mode
+                clearTimeout(controlsHideTimer);
+            }
+        });
+
+
+        // --- Keyboard Shortcuts ---
+        document.addEventListener('keydown', (e) => {
+            if (document.activeElement === fileInput) return; // Ignore if typing file name
+
+            // Only respond to keyboard shortcuts if the player is active or the body is focused
+            if (e.target === video || e.target === document.body || document.fullscreenElement) {
+                switch (e.key.toLowerCase()) {
+                    case ' ': // Space: Play/Pause
+                        e.preventDefault();
+                        togglePlayPause();
+                        break;
+                    case 'f': // F: Fullscreen
+                        e.preventDefault();
+                        toggleFullscreen();
+                        break;
+                    case 'l': // L: Lights Off/On
+                        e.preventDefault();
+                        toggleLights();
+                        break;
+                    case 'i': // I: Intermission
+                        e.preventDefault();
+                        toggleIntermission();
+                        break;
+                    case 'r': // R: Restart
+                        e.preventDefault();
+                        video.currentTime = 0;
+                        video.play();
+                        break;
+                }
+            }
+        });
+
+        // --- Initialization ---
+        window.onload = () => {
+            // Initial button state
+            updatePlayPauseButton(false);
+            
+            if (!document.fullscreenEnabled) {
+                console.warn("Fullscreen is disabled by environment policy. Fullscreen button will be inactive.");
+                fullscreenBtn.disabled = true;
+                fullscreenBtn.style.opacity = 0.5;
+                fullscreenBtn.title = "Fullscreen Unavailable (Policy Blocked)";
+            }
+
+            // Check if video is playable on load (e.g., if OBS loads a blank page)
+            if (video.canPlayType('video/mp4') === '') {
+                 playerContainer.innerHTML += '<div class="video-unsupported" style="z-index: 100;">Error: HTML5 Video not supported by your environment.</div>';
+                 filePickerOverlay.classList.add('hidden');
+            } else {
+                 filePickerOverlay.classList.remove('hidden');
+            }
+        };
+
+    </script>
+</body>
+</html>
